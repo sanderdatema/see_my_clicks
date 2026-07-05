@@ -13,6 +13,7 @@ host_folders/
 .playwright-cli/
 .serena/
 .claude/clicked.json
+.claude/tasks/
 memory/
 test-results/
 docs/archive/
