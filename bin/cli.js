@@ -71,7 +71,34 @@ const TOOLS = {
     dest: ".github/copilot-instructions.md",
     mode: "append",
   },
+  gemini: {
+    label: "Gemini CLI",
+    src: "gemini.md",
+    dest: "GEMINI.md",
+    mode: "append",
+  },
 };
+
+// Maps a tool key to the config path(s) whose presence in the project signals
+// that tool is in use. Used by init auto-detection when no tools are passed.
+const TOOL_DETECTION = {
+  claude: [".claude"],
+  codex: ["AGENTS.md"],
+  cursor: [".cursor"],
+  windsurf: [".windsurfrules"],
+  copilot: [".github/copilot-instructions.md"],
+  gemini: ["GEMINI.md", ".gemini"],
+};
+
+function detectTools(cwd) {
+  const found = [];
+  for (const [key, paths] of Object.entries(TOOL_DETECTION)) {
+    if (paths.some((p) => fs.existsSync(path.resolve(cwd, p)))) {
+      found.push(key);
+    }
+  }
+  return found;
+}
 
 // ── Helpers ─────────────────────────────────────────────────────────
 
@@ -312,6 +339,7 @@ Tools:
   cursor      Cursor (.cursor/rules/see-my-clicks.mdc)
   windsurf    Windsurf (appends to .windsurfrules)
   copilot     GitHub Copilot (appends to .github/copilot-instructions.md)
+  gemini      Gemini CLI (appends to GEMINI.md)
   all         All of the above
 
 Actions:
@@ -341,10 +369,17 @@ const actionKey = actionArg ? actionArg.split("=")[1] : "suggest-fixes";
 const toolArgs = args.slice(1).filter((a) => !a.startsWith("--"));
 
 if (toolArgs.length === 0) {
-  console.error(
-    "Specify which tools to install for, e.g.: npx see-my-clicks init claude\n" +
-      "Run `npx see-my-clicks` for the full list."
-  );
+  const detected = detectTools(process.cwd());
+  if (detected.length > 0) {
+    console.error(
+      `Detected: ${detected.join(", ")} — run: npx see-my-clicks init ${detected.join(" ")}`
+    );
+  } else {
+    console.error(
+      "Specify which tools to install for, e.g.: npx see-my-clicks init claude\n" +
+        "Run `npx see-my-clicks` for the full list."
+    );
+  }
   process.exit(1);
 }
 

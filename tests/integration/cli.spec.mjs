@@ -367,3 +367,44 @@ test("status counts only clicks after the read marker as new", () => {
   expect(r.stdout).toContain("New since retrieve:  0");
   expect(r.stdout).toContain("Last retrieved:      2024-06-01T00:00:00.000Z");
 });
+
+// ---------------------------------------------------------------------------
+// init auto-detection + gemini target
+// ---------------------------------------------------------------------------
+
+test("init with no tools suggests the detected tools and exits 1", () => {
+  const cwd = tmpProject();
+  fs.mkdirSync(path.join(cwd, ".claude"));
+  fs.mkdirSync(path.join(cwd, ".cursor"));
+  const r = runCli(["init"], cwd);
+  expect(r.status).toBe(1);
+  expect(r.stderr).toContain("Detected:");
+  expect(r.stderr).toContain("claude");
+  expect(r.stderr).toContain("cursor");
+  expect(r.stderr).toContain("npx see-my-clicks init");
+});
+
+test("init with no tools and nothing detected shows the generic hint and exits 1", () => {
+  const cwd = tmpProject();
+  const r = runCli(["init"], cwd);
+  expect(r.status).toBe(1);
+  expect(r.stderr).toContain("Specify which tools");
+});
+
+test("init gemini creates GEMINI.md with see-my-clicks markers", () => {
+  const cwd = tmpProject();
+  const r = runCli(["init", "gemini"], cwd);
+  expect(r.status).toBe(0);
+  const content = fs.readFileSync(path.join(cwd, "GEMINI.md"), "utf-8");
+  expect(content).toContain("<!-- see-my-clicks:start -->");
+  expect(content).toContain("<!-- see-my-clicks:end -->");
+});
+
+test("init gemini twice replaces the section instead of appending a duplicate", () => {
+  const cwd = tmpProject();
+  runCli(["init", "gemini"], cwd);
+  runCli(["init", "gemini"], cwd);
+  const content = fs.readFileSync(path.join(cwd, "GEMINI.md"), "utf-8");
+  const starts = content.split("<!-- see-my-clicks:start -->").length - 1;
+  expect(starts).toBe(1);
+});

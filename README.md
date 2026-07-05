@@ -86,10 +86,13 @@ npx see-my-clicks init codex        # Codex CLI
 npx see-my-clicks init cursor       # Cursor
 npx see-my-clicks init windsurf     # Windsurf
 npx see-my-clicks init copilot      # GitHub Copilot
+npx see-my-clicks init gemini       # Gemini CLI
 npx see-my-clicks init all          # all of the above
 ```
 
 You can also pass multiple: `npx see-my-clicks init claude cursor`
+
+Run `npx see-my-clicks init` with no tool to have it detect the AI tools already configured in your project and suggest the exact command to run.
 
 | Tool | What gets created |
 |---|---|
