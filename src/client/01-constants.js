@@ -6,10 +6,8 @@
 var SMC_PURPLE = "#8b5cf6";
 var SMC_BG = "#1e1e2e";
 var SMC_TEXT = "#cdd6f4";
-var SMC_SUBTEXT = "#6c7086";
 var SMC_SURFACE = "#313244";
 var SMC_BORDER = "#45475a";
-var SMC_RED = "#f38ba8";
 
 // ── Modifier key ─────────────────────────────────────────────────
 
