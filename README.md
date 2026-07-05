@@ -190,12 +190,15 @@ The `modifier` option changes the key used for capture clicks. Use `'ctrl'` on L
 ## CLI commands
 
 ```bash
-npx see-my-clicks retrieve   # Get new clicks since last retrieve (JSON to stdout)
-npx see-my-clicks purge       # Delete all click data and reset the read marker
-npx see-my-clicks init [...]  # Install AI tool instructions
+npx see-my-clicks retrieve              # Get new clicks since last retrieve (JSON to stdout)
+npx see-my-clicks retrieve --all        # Get all clicks, ignoring the read marker
+npx see-my-clicks retrieve --format=md  # Human-readable Markdown instead of JSON
+npx see-my-clicks status                # Summary: sessions, total clicks, new clicks, last retrieve
+npx see-my-clicks purge                 # Delete all click data and reset the read marker
+npx see-my-clicks init [...]            # Install AI tool instructions
 ```
 
-The `retrieve` command uses a read marker — each call returns only clicks captured since the previous retrieve, so clicks are never lost or duplicated.
+The `retrieve` command uses a read marker — each call returns only clicks captured since the previous retrieve, so clicks are never lost or duplicated. Use `--all` to re-fetch everything (for example after an AI session crashed), and `--format=md` for a readable summary; the default JSON output is unchanged.
 
 ## Keyboard shortcuts
 

@@ -250,3 +250,120 @@ test("gitignore advisory is absent when .see-my-clicks/ is already ignored", () 
   const r = runCli(["init", "claude"], cwd);
   expect(r.stdout).not.toContain("Consider adding");
 });
+
+// ---------------------------------------------------------------------------
+// retrieve --all / --format=md / byte-stable default
+// ---------------------------------------------------------------------------
+
+function storeWithOneClick(extra = {}) {
+  return {
+    sessions: [
+      {
+        id: "s1",
+        name: "Homepage feedback",
+        startedAt: "2024-01-01T00:00:00.000Z",
+        clicks: [
+          {
+            clickId: "c1",
+            tagName: "button",
+            selector: "button.cta",
+            component: "CtaButton",
+            comment: "make this bigger",
+            url: "http://localhost/",
+            timestamp: "2024-01-01T00:00:01.000Z",
+          },
+        ],
+      },
+    ],
+    lastRetrievedAt: null,
+    ...extra,
+  };
+}
+
+test("default retrieve output is byte-stable JSON for an empty store", () => {
+  const cwd = tmpProject();
+  const r = runCli(["retrieve"], cwd);
+  expect(r.stdout).toBe('{\n  "sessions": []\n}\n');
+});
+
+test("retrieve --all ignores the read marker and returns all clicks", () => {
+  const cwd = tmpProject();
+  // Marker set after the click, so a plain retrieve would return nothing.
+  seedStore(
+    cwd,
+    storeWithOneClick({ lastRetrievedAt: "2024-06-01T00:00:00.000Z" })
+  );
+
+  const plain = runCli(["retrieve"], cwd);
+  expect(JSON.parse(plain.stdout)).toEqual({ sessions: [] });
+
+  // Re-seed the marker (the plain retrieve advanced it) and use --all.
+  seedStore(
+    cwd,
+    storeWithOneClick({ lastRetrievedAt: "2024-06-01T00:00:00.000Z" })
+  );
+  const all = runCli(["retrieve", "--all"], cwd);
+  const out = JSON.parse(all.stdout);
+  expect(out.sessions).toHaveLength(1);
+  expect(out.sessions[0].clicks[0].clickId).toBe("c1");
+});
+
+test("retrieve --all still advances the read marker", () => {
+  const cwd = tmpProject();
+  seedStore(cwd, storeWithOneClick());
+  runCli(["retrieve", "--all"], cwd);
+  expect(readStore(cwd).lastRetrievedAt).not.toBe(null);
+});
+
+test("retrieve --format=md renders session name and click details", () => {
+  const cwd = tmpProject();
+  seedStore(cwd, storeWithOneClick());
+  const r = runCli(["retrieve", "--format=md"], cwd);
+  expect(r.status).toBe(0);
+  expect(r.stdout).toContain("## Homepage feedback");
+  expect(r.stdout).toContain("<button>");
+  expect(r.stdout).toContain("button.cta");
+  expect(r.stdout).toContain("make this bigger");
+});
+
+test("retrieve with an unknown format exits 1", () => {
+  const cwd = tmpProject();
+  const r = runCli(["retrieve", "--format=xml"], cwd);
+  expect(r.status).toBe(1);
+  expect(r.stderr).toContain("Unknown format");
+});
+
+// ---------------------------------------------------------------------------
+// status
+// ---------------------------------------------------------------------------
+
+test("status on an empty store reports zeroes and never retrieved", () => {
+  const cwd = tmpProject();
+  const r = runCli(["status"], cwd);
+  expect(r.status).toBe(0);
+  expect(r.stdout).toContain("Sessions:            0");
+  expect(r.stdout).toContain("Total clicks:        0");
+  expect(r.stdout).toContain("New since retrieve:  0");
+  expect(r.stdout).toContain("Last retrieved:      never");
+});
+
+test("status counts all clicks as new when never retrieved", () => {
+  const cwd = tmpProject();
+  seedStore(cwd, storeWithOneClick());
+  const r = runCli(["status"], cwd);
+  expect(r.stdout).toContain("Total clicks:        1");
+  expect(r.stdout).toContain("New since retrieve:  1");
+});
+
+test("status counts only clicks after the read marker as new", () => {
+  const cwd = tmpProject();
+  // The single click's timestamp is before this marker → 0 new.
+  seedStore(
+    cwd,
+    storeWithOneClick({ lastRetrievedAt: "2024-06-01T00:00:00.000Z" })
+  );
+  const r = runCli(["status"], cwd);
+  expect(r.stdout).toContain("Total clicks:        1");
+  expect(r.stdout).toContain("New since retrieve:  0");
+  expect(r.stdout).toContain("Last retrieved:      2024-06-01T00:00:00.000Z");
+});

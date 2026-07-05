@@ -8,6 +8,7 @@ import {
   writeData,
   ensureOutputFile,
   emptyStore,
+  countTotalClicks,
 } from "../src/store.js";
 
 const __dirname = import.meta.dirname;
@@ -172,12 +173,10 @@ function detectSSRFramework() {
 
 const OUTPUT_FILE = path.resolve(process.cwd(), ".see-my-clicks/clicked.json");
 
-function handleRetrieve() {
-  ensureOutputFile(OUTPUT_FILE);
-  const store = readData(OUTPUT_FILE);
-  const marker = store.lastRetrievedAt || null;
-
-  // Filter sessions to only include clicks after the marker
+// Returns sessions containing only the clicks that should be retrieved.
+// With { all: true } the read marker is ignored and every click is returned.
+function selectNewClicks(store, { all } = {}) {
+  const marker = all ? null : store.lastRetrievedAt || null;
   const filtered = [];
   for (const session of store.sessions) {
     const newClicks = marker
@@ -187,13 +186,65 @@ function handleRetrieve() {
       filtered.push({ ...session, clicks: newClicks });
     }
   }
+  return filtered;
+}
 
-  // Update the read marker
+// Renders retrieved sessions as human-readable Markdown.
+function formatMarkdown(sessions) {
+  if (sessions.length === 0) return "_No new clicks._\n";
+  let out = "";
+  for (const session of sessions) {
+    out += `## ${session.name || session.id}\n\n`;
+    for (const click of session.clicks) {
+      out += `- **<${click.tagName}>** \`${click.selector}\`\n`;
+      if (click.component) out += `  - Component: ${click.component}\n`;
+      if (click.url) out += `  - URL: ${click.url}\n`;
+      if (click.comment) out += `  - Comment: ${click.comment}\n`;
+    }
+    out += "\n";
+  }
+  return out;
+}
+
+function handleRetrieve(options = {}) {
+  ensureOutputFile(OUTPUT_FILE);
+  const store = readData(OUTPUT_FILE);
+  const filtered = selectNewClicks(store, options);
+
+  // Update the read marker (advances even with --all, matching prior behavior)
   store.lastRetrievedAt = new Date().toISOString();
   writeData(OUTPUT_FILE, store);
 
-  // Output filtered result to stdout
-  process.stdout.write(JSON.stringify({ sessions: filtered }, null, 2) + "\n");
+  if (options.format === "md") {
+    process.stdout.write(formatMarkdown(filtered));
+  } else {
+    // Default JSON output — kept byte-identical for instruction templates.
+    process.stdout.write(
+      JSON.stringify({ sessions: filtered }, null, 2) + "\n"
+    );
+  }
+}
+
+function handleStatus() {
+  ensureOutputFile(OUTPUT_FILE);
+  const store = readData(OUTPUT_FILE);
+  const marker = store.lastRetrievedAt || null;
+  const total = countTotalClicks(store);
+  let newCount = 0;
+  for (const session of store.sessions) {
+    newCount += marker
+      ? session.clicks.filter((c) => c.timestamp > marker).length
+      : session.clicks.length;
+  }
+
+  const lines = [
+    "see-my-clicks status",
+    `  Sessions:            ${store.sessions.length}`,
+    `  Total clicks:        ${total}`,
+    `  New since retrieve:  ${newCount}`,
+    `  Last retrieved:      ${marker || "never"}`,
+  ];
+  process.stdout.write(lines.join("\n") + "\n");
 }
 
 function handlePurge() {
@@ -214,8 +265,20 @@ if (args[0] === "--version" || args[0] === "-v") {
   process.exit(0);
 }
 
+if (args[0] === "status") {
+  handleStatus();
+  process.exit(0);
+}
+
 if (args[0] === "retrieve") {
-  handleRetrieve();
+  const all = args.includes("--all");
+  const formatArg = args.find((a) => a.startsWith("--format="));
+  const format = formatArg ? formatArg.split("=")[1] : "json";
+  if (format !== "json" && format !== "md") {
+    console.error(`Unknown format: ${format}\nAvailable: json, md`);
+    process.exit(1);
+  }
+  handleRetrieve({ all, format });
   process.exit(0);
 }
 
@@ -229,13 +292,19 @@ if (args[0] !== "init") {
 
 Usage:
   npx see-my-clicks init [tools...] [--action=<preset>]
-  npx see-my-clicks retrieve
+  npx see-my-clicks retrieve [--all] [--format=md]
+  npx see-my-clicks status
   npx see-my-clicks purge
 
 Commands:
   init        Install AI tool instructions
   retrieve    Get new clicks since last retrieve (JSON to stdout)
+  status      Show a summary of captured and new clicks
   purge       Delete all click data and reset read marker
+
+Retrieve flags:
+  --all           Return all clicks, ignoring the read marker
+  --format=md     Human-readable Markdown instead of JSON
 
 Tools:
   claude      Claude Code (.claude/commands/clicked.md)
