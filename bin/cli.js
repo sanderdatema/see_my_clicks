@@ -3,7 +3,12 @@
 import fs from "fs";
 import path from "path";
 import * as sveltekitPatch from "./patches/sveltekit.js";
-import { readData, writeData, ensureOutputFile } from "../src/store.js";
+import {
+  readData,
+  writeData,
+  ensureOutputFile,
+  emptyStore,
+} from "../src/store.js";
 
 const __dirname = import.meta.dirname;
 const INSTRUCTIONS_DIR = path.resolve(__dirname, "..", "instructions");
@@ -193,7 +198,7 @@ function handleRetrieve() {
 
 function handlePurge() {
   ensureOutputFile(OUTPUT_FILE);
-  writeData(OUTPUT_FILE, { sessions: [], lastRetrievedAt: null });
+  writeData(OUTPUT_FILE, emptyStore());
   process.stderr.write("Purged all click data.\n");
 }
 

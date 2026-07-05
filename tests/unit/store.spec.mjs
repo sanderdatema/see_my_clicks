@@ -11,6 +11,8 @@ import {
   generateId,
   resolveOptions,
   DEFAULTS,
+  emptyStore,
+  ensureOutputFile,
 } from "../../src/store.js";
 
 // ---------------------------------------------------------------------------
@@ -53,23 +55,23 @@ test("validateClickData returns false when tagName is not a string", () => {
 // readData
 // ---------------------------------------------------------------------------
 
-test("readData returns { sessions: [] } when file does not exist", () => {
+test("readData returns canonical empty store when file does not exist", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "smc-"));
   const file = path.join(dir, "clicked.json");
 
   const data = readData(file);
 
-  expect(data).toEqual({ sessions: [] });
+  expect(data).toEqual({ sessions: [], lastRetrievedAt: null });
 });
 
-test("readData returns { sessions: [] } when file contains corrupt JSON and creates .corrupt backup", () => {
+test("readData returns canonical empty store on corrupt JSON and creates .corrupt backup", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "smc-"));
   const file = path.join(dir, "clicked.json");
   fs.writeFileSync(file, "not valid { json [");
 
   const data = readData(file);
 
-  expect(data).toEqual({ sessions: [] });
+  expect(data).toEqual({ sessions: [], lastRetrievedAt: null });
 
   // Backup should exist
   const backups = fs.readdirSync(dir).filter((f) => f.includes(".corrupt."));
@@ -90,16 +92,18 @@ test("readData migrates legacy flat array to session format", () => {
   expect(data.sessions).toHaveLength(1);
   expect(data.sessions[0].name).toBe("Migrated Session");
   expect(data.sessions[0].clicks).toEqual(legacyClicks);
+  // Migration path also produces the canonical lastRetrievedAt field
+  expect(data.lastRetrievedAt).toBe(null);
 });
 
-test("readData migrates empty legacy flat array to { sessions: [] }", () => {
+test("readData migrates empty legacy flat array to canonical empty store", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "smc-"));
   const file = path.join(dir, "clicked.json");
   fs.writeFileSync(file, JSON.stringify([]));
 
   const data = readData(file);
 
-  expect(data).toEqual({ sessions: [] });
+  expect(data).toEqual({ sessions: [], lastRetrievedAt: null });
 });
 
 test("readData returns parsed data for valid store format", () => {
@@ -134,6 +138,47 @@ test("readData preserves lastRetrievedAt field", () => {
   const data = readData(file);
 
   expect(data.lastRetrievedAt).toBe(ts);
+});
+
+// ---------------------------------------------------------------------------
+// emptyStore
+// ---------------------------------------------------------------------------
+
+test("emptyStore returns the canonical empty shape with lastRetrievedAt", () => {
+  expect(emptyStore()).toEqual({ sessions: [], lastRetrievedAt: null });
+});
+
+test("emptyStore returns a fresh object each call (no shared reference)", () => {
+  const a = emptyStore();
+  const b = emptyStore();
+  a.sessions.push({ id: "x" });
+  expect(b.sessions).toHaveLength(0);
+});
+
+// ---------------------------------------------------------------------------
+// ensureOutputFile
+// ---------------------------------------------------------------------------
+
+test("ensureOutputFile writes a canonical empty store including lastRetrievedAt", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "smc-"));
+  const file = path.join(dir, "nested", "clicked.json");
+
+  ensureOutputFile(file);
+
+  const written = JSON.parse(fs.readFileSync(file, "utf-8"));
+  expect(written).toEqual({ sessions: [], lastRetrievedAt: null });
+});
+
+test("ensureOutputFile does not overwrite an existing store", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "smc-"));
+  const file = path.join(dir, "clicked.json");
+  const existing = { sessions: [{ id: "s1", clicks: [] }], lastRetrievedAt: "t" };
+  fs.writeFileSync(file, JSON.stringify(existing));
+
+  ensureOutputFile(file);
+
+  const written = JSON.parse(fs.readFileSync(file, "utf-8"));
+  expect(written).toEqual(existing);
 });
 
 // ---------------------------------------------------------------------------

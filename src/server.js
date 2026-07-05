@@ -9,6 +9,7 @@ import {
   readData,
   countTotalClicks,
   validateClickData,
+  emptyStore,
 } from "./store.js";
 
 const MAX_BODY_SIZE = 1024 * 1024; // 1 MB
@@ -151,7 +152,7 @@ export function createMiddleware(opts = {}) {
               sessions: store.sessions,
             });
           } else {
-            writeData(outputFile, { sessions: [], lastRetrievedAt: null });
+            writeData(outputFile, emptyStore());
             sendJson(res, 200, { success: true, totalClicks: 0 });
           }
         } catch (err) {

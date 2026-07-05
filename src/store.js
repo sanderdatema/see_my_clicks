@@ -24,6 +24,13 @@ export function resolveOptions(opts = {}) {
   return { ...DEFAULTS, ...opts };
 }
 
+// Canonical shape of a fresh/empty store. Kept in one place so every
+// initialization path (ensureOutputFile, readData fallbacks, migration,
+// server purge) writes the same schema, including lastRetrievedAt.
+export function emptyStore() {
+  return { sessions: [], lastRetrievedAt: null };
+}
+
 // Generates session IDs. Independent from click ID generation in src/client-source.js.
 export function generateId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -35,7 +42,7 @@ export function ensureOutputFile(outputFile) {
     fs.mkdirSync(dir, { recursive: true });
   }
   if (!fs.existsSync(outputFile)) {
-    fs.writeFileSync(outputFile, JSON.stringify({ sessions: [] }));
+    fs.writeFileSync(outputFile, JSON.stringify(emptyStore()));
   }
 }
 
@@ -46,13 +53,14 @@ export function writeData(outputFile, data) {
 }
 
 export function readData(outputFile) {
-  if (!fs.existsSync(outputFile)) return { sessions: [] };
+  if (!fs.existsSync(outputFile)) return emptyStore();
   try {
     const raw = JSON.parse(fs.readFileSync(outputFile, "utf-8"));
     // Migration: old flat array format → wrap in a session
     if (Array.isArray(raw)) {
-      if (raw.length === 0) return { sessions: [] };
+      if (raw.length === 0) return emptyStore();
       return {
+        ...emptyStore(),
         sessions: [
           {
             id: generateId(),
@@ -63,7 +71,9 @@ export function readData(outputFile) {
         ],
       };
     }
-    const data = raw && raw.sessions ? raw : { sessions: [] };
+    // Existing valid stores are returned untouched for backwards compat;
+    // the lastRetrievedAt field is only added when the store is rewritten.
+    const data = raw && raw.sessions ? raw : emptyStore();
     const total = countTotalClicks(data);
     if (total > MAX_TOTAL_CLICKS_SOFT) {
       console.warn(
@@ -86,7 +96,7 @@ export function readData(outputFile) {
     } catch (_backupErr) {
       // Best-effort backup; if it fails, continue with fresh store
     }
-    return { sessions: [] };
+    return emptyStore();
   }
 }
 
